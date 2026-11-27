@@ -1,0 +1,11 @@
+{
+  "name": "circles-wow-dashboard",
+  "version": "2.0.0",
+  "description": "Circles.Life week-on-week dashboard. Data is pushed from Google Sheets by Apps Script; Circles-only Google sign-in.",
+  "private": true,
+  "scripts": {
+    "dev": "node dev-server.js",
+    "sample": "node scripts/make-sample.js && node scripts/push-csv.js data/sample-main.csv data/sample-sg.csv"
+  },
+  "engines": { "node": ">=20" }
+}
