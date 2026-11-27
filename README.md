@@ -16,6 +16,8 @@ Why push and not pull: Circles' Workspace blocks "Anyone" web-app deployments, s
 | `public/` | The dashboard (unchanged design). `loader.js` reads `/api/data`; `config.js` holds column names. `login.html` is the sign-in page. |
 | `api/sync.js` | Receives data from Apps Script. Needs header `X-Sync-Secret`. |
 | `api/data.js` | Returns the snapshot to signed-in users only. |
+| `api/notes.js` | Shared commentary: GET all notes, POST to save/clear. Every save is logged with who and when. |
+| `api/notes-log.js` | Notes log for the Apps Script (`X-Sync-Secret`). |
 | `api/auth/*` | Google sign-in, callback (checks Workspace domain), logout. |
 | `lib/` | Session cookie, storage (Redis on Vercel, `data/snapshot.json` locally), helpers. |
 | `apps-script/Code.gs` | Paste into the sheet (Extensions > Apps Script). |
@@ -43,6 +45,16 @@ Real data locally: download both tabs as CSV (File > Download > CSV) into `data/
 5. **Apps Script:** paste `apps-script/Code.gs` into the sheet. Script properties: `SYNC_URL` = `https://<your-app>.vercel.app/api/sync`, `SYNC_SECRET` = same as Vercel. Run `setup` once.
 6. Open the site, sign in with a Circles account. Badge at bottom-right shows the last sync time.
 7. **Turn off "Publish to web"** on the sheet (File > Share > Publish to web > Stop publishing). It is no longer needed.
+
+## Notes ("Save notes")
+- Saved on the server, so everyone sees the same commentary. The status shows who saved it and when.
+- Each save (or clear) is appended to a log in Redis that is never edited.
+- Each Apps Script sync (every 5 min, or **Dashboard > Sync now**) copies new log entries into a separate spreadsheet, **"Circles Dashboard - Notes Log"**, created in the Drive of whoever ran `setup`:
+  - **Log**: one row per save (Log #, time, email, name, action, section, week, compared with, what happened, next actions)
+  - **Current notes**: the latest note per week and section
+- Open it from the sheet: **Dashboard > Open notes log**. To log into an existing spreadsheet instead, set Script property `NOTES_SPREADSHEET_ID` before running setup.
+- The sheet is a copy for tracking. Editing it does not change the dashboard.
+- Notes saved in the old version lived only in each person's browser and are not carried over.
 
 ## Security notes
 - `/api/data` checks the session itself, so skipping the page doesn't expose data. Static files hold no data.

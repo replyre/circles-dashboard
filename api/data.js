@@ -1,17 +1,17 @@
 // GET /api/data: the latest sheet snapshot, for signed-in Circles users only.
 const { json } = require("../lib/http");
 const { getUser } = require("../lib/session");
-const { loadSnapshot } = require("../lib/store");
+const { loadSnapshot, getNotes } = require("../lib/store");
 
 module.exports = async (req, res) => {
   try {
     const user = getUser(req);
     if (!user) return json(res, 401, { error: "signin" });
 
-    const snap = await loadSnapshot();
+    const [snap, notes] = await Promise.all([loadSnapshot(), getNotes()]);
     if (!snap) return json(res, 503, { error: "No data yet. In the sheet, run Dashboard > Sync now." });
 
-    json(res, 200, { user: { email: user.email, name: user.name }, syncedAt: snap.syncedAt, tabs: snap.tabs });
+    json(res, 200, { user: { email: user.email, name: user.name }, syncedAt: snap.syncedAt, tabs: snap.tabs, notes });
   } catch (e) {
     console.error(e);
     json(res, 500, { error: e.message });

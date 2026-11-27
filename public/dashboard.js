@@ -89,9 +89,17 @@ const plabel = (f,t) => { const wi = weekOf(f,t); return wi>=0 ? weeks[wi].id : 
 const modeTxt = () => ({prev:"Previous week",month:"Same week, last month",custom:"Custom week"})[S.mode];
 
 /* =================== notes =================== */
-const NS = "circles_wow_notes_v1"; let MEM = {};
-function notesAll(){ try { return JSON.parse(localStorage.getItem(NS) || "{}"); } catch(e){ return MEM; } }
-function notesSave(o){ MEM = o; try { localStorage.setItem(NS, JSON.stringify(o)); } catch(e){} }
+/* Shared notes: loaded with the data from /api/data, saved through /api/notes (logged server-side) */
+let MEM = window.__NOTES || {};
+function notesAll(){ return MEM; }
+async function notesPost(body){
+  const r = await fetch("/api/notes", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  const out = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error("Signed out. Copy your text, reload and sign in again.");
+  if (!r.ok) throw new Error(out.error || ("Save failed ("+r.status+")"));
+  return out;
+}
+const savedBy = n => n && n.at ? "Saved "+stamp(n.at)+(n.byName || n.by ? " by "+esc(n.byName || n.by) : "") : "Not saved yet";
 const scen = () => `${S.cf}_${S.ct}|${S.pf}_${S.pt}`;
 const noteOf = key => notesAll()[scen()+"|"+key];
 const stamp = t => new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
@@ -300,12 +308,15 @@ document.addEventListener("click", e => {
     case "save": case "clear": {
       const box = t.closest(".notes"), k = scen()+"|"+box.dataset.note, st = box.querySelector(".st");
       if (a.act==="clear"){ box.querySelectorAll(".rt").forEach(x => x.innerHTML = ""); edRefresh(box); st.textContent = "Unsaved changes"; st.className = "st dirty"; return; }
-      const all = notesAll(), wh = rtGet(box,"wh"), na = rtGet(box,"na");
-      if (!wh.trim() && !na.trim()) delete all[k]; else all[k] = {wh, na, fmt:"html", at:Date.now(), cur:plabel(S.cf,S.ct), cmp:plabel(S.pf,S.pt)};
-      notesSave(all);
-      st.textContent = all[k] ? "Saved "+stamp(all[k].at) : "Not saved yet"; st.className = "st ok";
-      box.querySelectorAll(".rt").forEach(x => { x.classList.remove("flash"); void x.offsetWidth; x.classList.add("flash"); });
-      setTimeout(() => { if (!S.edit) render(true); }, 900);
+      const wh = rtGet(box,"wh"), na = rtGet(box,"na"), btn = box.querySelector('[data-act="save"]');
+      st.textContent = "Saving…"; st.className = "st"; btn.disabled = true;
+      notesPost({key:k, section:box.dataset.note, cur:plabel(S.cf,S.ct), cmp:plabel(S.pf,S.pt), wh, na}).then(out => {
+        if (out.note) MEM[k] = out.note; else delete MEM[k];
+        st.innerHTML = savedBy(MEM[k]); st.className = "st ok";
+        box.querySelectorAll(".rt").forEach(x => { x.classList.remove("flash"); void x.offsetWidth; x.classList.add("flash"); });
+        setTimeout(() => { if (!S.edit) render(true); }, 900);
+      }).catch(err => { st.textContent = "Not saved: " + err.message; st.className = "st dirty"; })
+        .finally(() => { btn.disabled = false; });
       return;
     }
   }
@@ -387,7 +398,7 @@ function notesBox(key, cls="row"){
   return `<div class="notes ${cls||"row"}" data-note="${esc(key)}">
     ${edField("wh","What Happened","",edFromNote(n,"wh"),"Add what happened in this period…")}
     ${edField("na","Next Actions","na",edFromNote(n,"na"),"Add next actions…")}
-    <div class="act"><button class="btn pri sm" data-act="save">Save notes</button><button class="btn sm" data-act="clear">Clear</button><button class="btn sm" data-act="copynotes" title="Copy both boxes as formatted text">Copy</button><span class="st">${n.at ? "Saved "+stamp(n.at) : "Not saved yet"}</span></div>
+    <div class="act"><button class="btn pri sm" data-act="save">Save notes</button><button class="btn sm" data-act="clear">Clear</button><button class="btn sm" data-act="copynotes" title="Copy both boxes as formatted text">Copy</button><span class="st">${savedBy(n)}</span></div>
   </div>`;
 }
 const rtGet = (box, f) => { const el = box.querySelector(`.rt[data-f="${f}"]`); return edEmpty(el) ? "" : edSanitize(el.innerHTML); };

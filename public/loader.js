@@ -107,6 +107,8 @@ let D, ISD;
     try {
       const data = await getData();
       ({D, ISD} = build(data.tabs.main, data.tabs.sg));
+      window.__NOTES = data.notes || {};
+      window.__USER = data.user;
       const el = document.createElement("script");
       el.src = "dashboard.js";
       el.onload = () => badge(data.user, data.syncedAt);
