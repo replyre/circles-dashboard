@@ -43,7 +43,10 @@ function load(id){
       try { const st = f.contentDocument.createElement("style"); st.textContent = v.hide || ""; f.contentDocument.head.appendChild(st); } catch(e){}
       f.style.visibility = ""; pane.querySelector(".loading")?.remove();
       /* views that read the sheet expose __ready; wait for their data before anyone reads from them */
-      const w = f.contentWindow; Promise.resolve(w.__ready).then(() => res(f), () => res(f));
+      let w = null; try { w = f.contentWindow; } catch(e){}
+      /* a frame the browser refuses (or a cross-origin one) must not hang the hub */
+      let rd = null; try { rd = w && w.__ready; } catch(e){}
+      Promise.resolve(rd).then(() => res(f), () => res(f));
     }, {once:true});
     if (window.__EXPORT && window.__EXPORT.docs[id] != null) f.srcdoc = window.__EXPORT.docs[id]; else f.src = v.src;
   });
@@ -87,6 +90,11 @@ function ovShell(){
       <div class="card vc soon"><div class="ic">${icon(`<path d="M12 5v14M5 12h14"/>`)}</div><h4>${esc(SOON.label)}</h4><p>${esc(SOON.desc)}</p></div></div>
   </div>`;
 }
+/* a block whose view could not read its data: say so instead of leaving skeletons on screen */
+function ovNoData(card, sub){
+  const t = $(card + " .tiles"); if (t) t.innerHTML = `<div style="padding:18px 20px;color:#6b7280;font-size:13px">No data: the view could not load its sheet tabs. Open the view for the error.</div>`;
+  const s = $(sub); if (s) s.textContent = "No data";
+}
 const fdS = s => { const [y,m,d] = s.split("-").map(Number); return d+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m-1]; };
 async function ovFill(){
   /* month to date: the daily view's own functions, so the figures match it */
@@ -97,6 +105,7 @@ async function ovFill(){
     const F = {"Cost":C(0),"Orders":N,"CPO":C(2),"SG Growth Orders":N,"Activations":N,"CPGA":C(2)};
     $("#ovMonth .tiles").innerHTML = Object.entries(d.o).map(([n,x]) => tile(n, F[n](x.v), x.t!=null ? (x.sum ? `${(x.v/x.t*100).toFixed(0)}% of MTD target <b>${F[n](x.t)}</b>` : `Target <b>${F[n](x.t)}</b>`) : "", chg(x.v,x.p), x.dir, x.sum && x.t ? x.v/x.t : null)).join("");
   }
+  else ovNoData("#ovMonth", "#ovMonthSub");
   /* latest full week */
   const w = await evalIn("weekly", `(() => { const c = weeks[lf], p = weeks[lf-1]; const a = Object.assign(agg(c.from,c.to,()=>true), sgAgg(c.from,c.to)), b = Object.assign(agg(p.from,p.to,()=>true), sgAgg(p.from,p.to)); const r = {}; ["cost","ord","cpo","so","sga","cpga"].forEach(k => r[k] = {l:M[k].l, v:M[k].f(a), p:M[k].f(b), t:M[k].t?M[k].t(a):null, dir:M[k].dir}); return JSON.stringify({w:c.id, f:c.from, t:c.to, pw:p.id, r}); })()`);
   if (w){
@@ -104,6 +113,7 @@ async function ovFill(){
     const F = {cost:C(0),ord:N,cpo:C(2),so:N,sga:N,cpga:C(2)}, L = {so:"SG Orders",sga:"SG GAs"};
     $("#ovWeek .tiles").innerHTML = Object.entries(w.r).map(([k,x]) => tile(L[k]||x.l, F[k](x.v), x.t!=null ? `Target <b>${F[k](x.t)}</b>` : `${w.pw}: <b>${F[k](x.p)}</b>`, chg(x.v,x.p), k==="cost"?0:x.dir)).join("");
   }
+  else ovNoData("#ovWeek", "#ovWeekSub");
   /* latest activation month (all growth channels, matching the sheet) */
   const a = await evalIn("activation", `(() => { const ps = M.periods, p = ps[ps.length-1], q = p-1, A = total(new Set([p])), B = ps.includes(q) ? total(new Set([q])) : null; return JSON.stringify({p:pFull(p), q:B?pFull(q):null, A, B, ar:ar(A), arb:B?ar(B):null, cp:cpga(A), cpb:B?cpga(B):null, gcs:[...S.gc].map(gcName)}); })()`);
   if (a){
@@ -112,7 +122,7 @@ async function ovFill(){
       + tile("Activation rate", P(1)(a.ar), a.B?`${a.q.split(" ")[0]}: <b>${P(1)(a.arb)}</b>`:"gross activations ÷ orders", a.B?chg(a.ar,a.arb):null, 1)
       + tile("Orders", N(a.A.o), a.B?`${a.q.split(" ")[0]}: <b>${N(a.B.o)}</b>`:"", a.B?chg(a.A.o,a.B.o):null, 1)
       + tile("CPGA", C(2)(a.cp), a.B&&a.cpb?`${a.q.split(" ")[0]}: <b>${C(2)(a.cpb)}</b>`:"cost ÷ gross activations", a.cpb?chg(a.cp,a.cpb):null, -1);
-  }
+  }  else ovNoData("#ovAct", "#ovActSub");
 }
 
 /* ---------- export: the hub, every view and the sheet data as it is now, in one HTML file ---------- */
