@@ -1,4 +1,4 @@
-# Circles.Life WoW Dashboard
+# Circles.Life Dashboard
 
 Week-on-week dashboard. Data is **pushed** from the Google Sheet by Apps Script, and only people with a Circles Google Workspace account can see it.
 
