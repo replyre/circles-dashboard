@@ -1,5 +1,5 @@
-/* Dashboard engine (from V3). Runs after loader.js has built D and ISD from the sheet. */
-const LOGO_SRC = "logo.png";
+/* Week-on-week engine. Runs after js/loader.js has built D (BOFU-Targets + Daily-SG-Growth) and ISD (impression share from the Combined tab). */
+const LOGO_SRC = "../logo.png";
 
 /* =================== engine =================== */
 const $ = s => document.querySelector(s);
@@ -89,17 +89,18 @@ const plabel = (f,t) => { const wi = weekOf(f,t); return wi>=0 ? weeks[wi].id : 
 const modeTxt = () => ({prev:"Previous week",month:"Same week, last month",custom:"Custom week"})[S.mode];
 
 /* =================== notes =================== */
-/* Shared notes: loaded with the data from /api/data, saved through /api/notes (logged server-side) */
-let MEM = window.__NOTES || {};
-function notesAll(){ return MEM; }
-async function notesPost(body){
-  const r = await fetch("/api/notes", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
-  const out = await r.json().catch(() => ({}));
-  if (r.status === 401) throw new Error("Signed out. Copy your text, reload and sign in again.");
-  if (!r.ok) throw new Error(out.error || ("Save failed ("+r.status+")"));
-  return out;
+/* Notes are shared: the hub loads them from the server (window.__NOTES) and saves each changed note with POST /api/notes */
+let MEM = JSON.parse(JSON.stringify((window.parent && window.parent.__NOTES) || window.__NOTES || {}));
+function notesAll(){ return JSON.parse(JSON.stringify(MEM)); }
+function notesSave(o){
+  const host = (() => { try { return window.parent !== window && window.parent.__saveNote ? window.parent : null; } catch(e){ return null; } })();
+  const prev = MEM; MEM = o;
+  if (!host) return;
+  new Set([...Object.keys(prev), ...Object.keys(o)]).forEach(k => {
+    if (JSON.stringify(prev[k] || null) === JSON.stringify(o[k] || null)) return;
+    host.__saveNote(k, o[k] || null).catch(e => alert("Could not save the note: " + e.message));
+  });
 }
-const savedBy = n => n && n.at ? "Saved "+stamp(n.at)+(n.byName || n.by ? " by "+esc(n.byName || n.by) : "") : "Not saved yet";
 const scen = () => `${S.cf}_${S.ct}|${S.pf}_${S.pt}`;
 const noteOf = key => notesAll()[scen()+"|"+key];
 const stamp = t => new Date(t).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
@@ -308,15 +309,12 @@ document.addEventListener("click", e => {
     case "save": case "clear": {
       const box = t.closest(".notes"), k = scen()+"|"+box.dataset.note, st = box.querySelector(".st");
       if (a.act==="clear"){ box.querySelectorAll(".rt").forEach(x => x.innerHTML = ""); edRefresh(box); st.textContent = "Unsaved changes"; st.className = "st dirty"; return; }
-      const wh = rtGet(box,"wh"), na = rtGet(box,"na"), btn = box.querySelector('[data-act="save"]');
-      st.textContent = "Saving…"; st.className = "st"; btn.disabled = true;
-      notesPost({key:k, section:box.dataset.note, cur:plabel(S.cf,S.ct), cmp:plabel(S.pf,S.pt), wh, na}).then(out => {
-        if (out.note) MEM[k] = out.note; else delete MEM[k];
-        st.innerHTML = savedBy(MEM[k]); st.className = "st ok";
-        box.querySelectorAll(".rt").forEach(x => { x.classList.remove("flash"); void x.offsetWidth; x.classList.add("flash"); });
-        setTimeout(() => { if (!S.edit) render(true); }, 900);
-      }).catch(err => { st.textContent = "Not saved: " + err.message; st.className = "st dirty"; })
-        .finally(() => { btn.disabled = false; });
+      const all = notesAll(), wh = rtGet(box,"wh"), na = rtGet(box,"na");
+      if (!wh.trim() && !na.trim()) delete all[k]; else all[k] = {wh, na, fmt:"html", at:Date.now(), cur:plabel(S.cf,S.ct), cmp:plabel(S.pf,S.pt)};
+      notesSave(all);
+      st.textContent = all[k] ? "Saved "+stamp(all[k].at) : "Not saved yet"; st.className = "st ok";
+      box.querySelectorAll(".rt").forEach(x => { x.classList.remove("flash"); void x.offsetWidth; x.classList.add("flash"); });
+      setTimeout(() => { if (!S.edit) render(true); }, 900);
       return;
     }
   }
@@ -398,7 +396,7 @@ function notesBox(key, cls="row"){
   return `<div class="notes ${cls||"row"}" data-note="${esc(key)}">
     ${edField("wh","What Happened","",edFromNote(n,"wh"),"Add what happened in this period…")}
     ${edField("na","Next Actions","na",edFromNote(n,"na"),"Add next actions…")}
-    <div class="act"><button class="btn pri sm" data-act="save">Save notes</button><button class="btn sm" data-act="clear">Clear</button><button class="btn sm" data-act="copynotes" title="Copy both boxes as formatted text">Copy</button><span class="st">${savedBy(n)}</span></div>
+    <div class="act"><button class="btn pri sm" data-act="save">Save notes</button><button class="btn sm" data-act="clear">Clear</button><button class="btn sm" data-act="copynotes" title="Copy both boxes as formatted text">Copy</button><span class="st">${n.at ? "Saved "+stamp(n.at) : "Not saved yet"}</span></div>
   </div>`;
 }
 const rtGet = (box, f) => { const el = box.querySelector(`.rt[data-f="${f}"]`); return edEmpty(el) ? "" : edSanitize(el.innerHTML); };
@@ -475,4 +473,4 @@ document.addEventListener("paste", e => {
 try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch(e){}
 new MutationObserver(() => edRefresh()).observe(document.getElementById("app"), {childList:true});
 
-resolve(); render();
+window.__start = () => { resolve(); render(); };

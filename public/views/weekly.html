@@ -1,4 +1,11 @@
-:root{
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circles.Life | Week-on-Week Performance Deep Dive</title>
+<link rel="preconnect" href="https://api.fontshare.com"><link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
+<style>:root{
   --pri:rgb(31 184 237);--pri-d:#0f9ccf;--pri-t:#eaf8fe;--pri-t2:#cdeefb;
   --ink:#141c28;--ink2:#3a4354;--mut:#6c7487;--mut2:#9aa1b1;
   --bg:#f3f5f9;--card:#fff;--line:#e6e9ef;--line2:#f0f2f6;
@@ -253,3 +260,14 @@ h1,h2,h3,h4{font-family:inherit}
 .efoot kbd{font-family:inherit;background:#f1f3f6;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10.5px;color:var(--ink2)}
 .notes .act{display:flex;align-items:center;gap:8px;margin-top:16px}
 @media (max-width:1200px){.notes.row{grid-template-columns:1fr}.notes.row .act{grid-column:auto}.efoot .hint{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="tip" id="tip"></div>
+<script src="../config.js"></script>
+<script>window.VIEW = {mode:"weekly", scripts:["weekly.js"]};</script>
+<script src="../js/loader.js"></script>
+<script>window.__loadDashboard();</script>
+</body>
+</html>

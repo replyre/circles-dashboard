@@ -13,15 +13,20 @@ Why push and not pull: Circles' Workspace blocks "Anyone" web-app deployments, s
 ## Files
 | Path | What |
 |---|---|
-| `public/` | The dashboard (unchanged design). `loader.js` reads `/api/data`; `config.js` holds column names. `login.html` is the sign-in page. |
-| `api/sync.js` | Receives data from Apps Script. Needs header `X-Sync-Secret`. |
-| `api/data.js` | Returns the snapshot to signed-in users only. |
+| `public/index.html` | The hub (Overview + Daily, Weekly, Monthly, Activation). Shows the signed-in user, the sync time and the Export HTML button. |
+| `public/js/hub.js` | Hub logic: loads `/api/data` and `/api/notes`, opens the views in iframes, Overview tiles, export. |
+| `public/js/loader.js` | Turns each tab's CSV into the data a view needs (column matching, dates, targets vs actuals). |
+| `public/views/` | The four views (`daily.html`, `weekly.html`, `monthly.html`, `activation.html`) and their scripts (`tracker.js`, `weekly.js`, `activation.js`). |
+| `public/config.js` | Tab ids (`TABS`), date order, column names (`COLS`) and channel names. |
+| `public/login.html` | The sign-in page. |
+| `api/sync.js` | Receives the sheet tabs from Apps Script (gzipped). Needs header `X-Sync-Secret`. |
+| `api/data.js` | Returns the latest tabs (`sheets`, keyed by tab id) and the shared notes to signed-in users only. |
 | `api/notes.js` | Shared commentary: GET all notes, POST to save/clear. Every save is logged with who and when. |
 | `api/notes-log.js` | Notes log for the Apps Script (`X-Sync-Secret`). |
 | `api/auth/*` | Google sign-in, callback (checks Workspace domain), logout. |
 | `lib/` | Session cookie, storage (Redis on Vercel, `data/snapshot.json` locally), helpers. |
 | `apps-script/Code.gs` | Paste into the sheet (Extensions > Apps Script). |
-| `scripts/` | `make-sample.js` (fake data), `push-csv.js` (send CSVs to `/api/sync`, same as Apps Script). |
+| `scripts/` | `make-sample.js` and `push-csv.js` still build and send the **old two-tab** format. The hub needs the four tabs above, so update them before use. |
 | `dev-server.js` | Local server that runs `public/` + `api/` like Vercel. |
 
 No npm dependencies. Node 20+.
@@ -45,6 +50,20 @@ Real data locally: download both tabs as CSV (File > Download > CSV) into `data/
 5. **Apps Script:** paste `apps-script/Code.gs` into the sheet. Script properties: `SYNC_URL` = `https://<your-app>.vercel.app/api/sync`, `SYNC_SECRET` = same as Vercel. Run `setup` once.
 6. Open the site, sign in with a Circles account. Badge at bottom-right shows the last sync time.
 7. **Turn off "Publish to web"** on the sheet (File > Share > Publish to web > Stop publishing). It is no longer needed.
+
+## Sheet tabs the hub reads
+Apps Script sends four tabs, each identified by its **tab id** (the number after `#gid=` in the browser address bar), so renaming a tab is safe:
+
+| Tab | Tab id | Used for | Required |
+|---|---|---|---|
+| BOFU-Targets | 974806155 | Targets, every view | yes |
+| Daily-SG-Growth | 1973108592 | SG Growth Orders, SG GAs | yes |
+| Combined BOFU-TOFU | 332432165 | Daily actuals (cost, impressions, clicks, orders, sessions...), campaign tables | no |
+| Monthly-Activations | 217972368 | Activation view (orders, gross activations) | no |
+
+The ids are in two places that must match: `SHEET_IDS` in `apps-script/Code.gs` and `TABS` in `public/config.js`.
+Each sync sends the tabs gzipped (`{ gz: base64 }`), because the activation tab is several MB as text.
+Column headers are matched by name (see `COLS` in `public/config.js`); a missing column shows which header was not found.
 
 ## Notes ("Save notes")
 - Saved on the server, so everyone sees the same commentary. The status shows who saved it and when.

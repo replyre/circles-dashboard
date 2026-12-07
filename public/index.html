@@ -3,15 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Circles.Life | Week-on-Week Performance Deep Dive</title>
+<title>Circles.Life | Performance Hub</title>
+<link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://api.fontshare.com"><link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<style>
+:root{
+  --pri:rgb(31 184 237);--pri-d:#0f9ccf;--pri-t:#eaf8fe;
+  --ink:#141c28;--ink2:#3a4354;--mut:#6c7487;--mut2:#9aa1b1;
+  --bg:#f3f5f9;--line:#e6e9ef;--line2:#f0f2f6;
+  --pos:#0d8a5a;--pos-t:#e3f6ee;--neg:#d0342c;--neg-t:#fdebea;--amb:#c77a00;
+  --sh:0 1px 2px rgba(20,28,40,.04),0 4px 16px rgba(20,28,40,.05);
+  --ease:cubic-bezier(.22,.8,.26,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 "Satoshi","Inter","Segoe UI",-apple-system,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1;overflow:hidden}
+button{font:inherit;cursor:pointer}
 
+/* ---------- top bar ---------- */
+.bar{height:64px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:20px;padding:0 24px;position:relative;z-index:10}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,#8601dc,#5262e9 40%,rgb(31 184 237) 75%,#2fe0b0)}
+.bar .logo img{height:30px;display:block}
+.bar .vsep{width:1px;height:28px;background:var(--line)}
+.bar .ttl{font-weight:700;font-size:15px;letter-spacing:-.2px;white-space:nowrap}
+.nav{display:flex;gap:2px;height:100%;align-items:stretch;margin-left:8px}
+.nav button{position:relative;border:0;background:transparent;padding:0 14px;color:var(--mut);font-weight:500;display:flex;align-items:center;gap:8px;transition:color .2s;white-space:nowrap}
+.nav button:hover{color:var(--ink)}
+.nav button.on{color:var(--ink);font-weight:700}
+.nav button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--pri)}
+.nav button svg{opacity:.8}
+.nav .soon{color:var(--mut2);cursor:default;font-size:12px}
+.nav .soon:hover{color:var(--mut2)}
+.bar .r{margin-left:auto;font-size:12px;color:var(--mut);white-space:nowrap}
+.xbtn{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin-left:14px}
+.xbtn:hover{border-color:var(--pri);color:var(--pri-d)}.xbtn:disabled{opacity:.6;cursor:default}
+.bar .r b{color:var(--ink2);font-weight:600}
+
+/* ---------- stage ---------- */
+.stage{position:relative;height:calc(100vh - 64px)}
+.pane{position:absolute;inset:0;display:none}
+.pane.on{display:block}
+.pane iframe{border:0;width:100%;height:100%;display:block;background:var(--bg)}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);gap:10px}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--pri);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---------- overview ---------- */
+#ov{overflow:auto}
+.ovw{max-width:1440px;margin:0 auto;padding:28px 32px 56px;display:flex;flex-direction:column;gap:22px}
+.hero{display:flex;align-items:flex-end;gap:16px}
+.hero h1{margin:0;font-size:24px;letter-spacing:-.5px}
+.hero p{margin:4px 0 0;color:var(--mut)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh)}
+.sec-h{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.sec-h h3{margin:0;font-size:14.5px;font-weight:700}
+.sec-h .sub{color:var(--mut);font-size:12px}
+.sec-h .go{margin-left:auto}
+.go{border:1px solid var(--line);background:#fff;border-radius:8px;height:32px;padding:0 12px;color:var(--ink2);font-weight:600;display:inline-flex;align-items:center;gap:6px;transition:all .2s var(--ease)}
+.go:hover{border-color:var(--pri);color:var(--pri-d)}
+.tiles{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.tile{padding:16px 20px 18px;border-right:1px solid var(--line2);min-width:0}
+.tile:last-child{border-right:0}
+.tile .t{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--mut);font-size:12px;font-weight:500}
+.tile .v{font-size:24px;font-weight:700;letter-spacing:-.5px;margin:8px 0 2px;white-space:nowrap}
+.tile .c{font-size:12px;color:var(--mut)}
+.tile .c b{color:var(--ink2);font-weight:600}
+.tile .bar2{height:5px;border-radius:99px;background:#eef1f5;margin-top:10px;overflow:hidden}
+.tile .bar2 i{display:block;height:100%;border-radius:99px;background:var(--pri)}
+.tile .bar2 i.over{background:var(--pos)}.tile .bar2 i.low{background:var(--amb)}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.chip.pos{background:var(--pos-t);color:var(--pos)}.chip.neg{background:var(--neg-t);color:var(--neg)}.chip.neu{background:#eef0f4;color:var(--ink2)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.views{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+.vc{padding:18px;display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:transform .25s var(--ease),border-color .25s,box-shadow .25s}
+.vc:hover{transform:translateY(-3px);border-color:var(--pri);box-shadow:0 10px 26px rgba(20,28,40,.08)}
+.vc .ic{width:38px;height:38px;border-radius:10px;background:var(--pri-t);color:var(--pri-d);display:flex;align-items:center;justify-content:center}
+.vc h4{margin:0;font-size:15px}
+.vc p{margin:0;color:var(--mut);font-size:12.5px;line-height:1.5}
+.vc ul{margin:0;padding-left:16px;color:var(--ink2);font-size:12px;line-height:1.7}
+.vc .open{margin-top:auto;color:var(--pri-d);font-weight:650;font-size:12.5px}
+.vc.soon{border-style:dashed;box-shadow:none;cursor:default;background:#fafbfc}
+.vc.soon:hover{transform:none;border-color:var(--line)}
+.vc.soon .ic{background:#eef0f4;color:var(--mut)}
+.note{color:var(--mut);font-size:11.5px}
+.sk{display:inline-block;width:80px;height:22px;border-radius:6px;background:linear-gradient(90deg,#eef1f5,#f6f8fa,#eef1f5);background-size:200% 100%;animation:sh 1.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.fade{animation:fu .45s var(--ease) both}
+@keyframes fu{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (max-width:1300px){.views{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
 </head>
 <body>
-<div id="app"></div>
+<header class="bar">
+  <div class="logo"><img src="logo.png" alt="Circles.Life"></div>
+  <div class="vsep"></div>
+  <div class="ttl">Performance Hub</div>
+  <nav class="nav" id="nav"></nav>
+  <div class="r" id="fresh"></div>
+  <button class="xbtn" id="xbtn" title="Download the whole hub, every view and the current sheet data as one HTML file that opens anywhere"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>Export HTML</button>
+</header>
+<main class="stage" id="stage">
+  <section class="pane" id="ov"></section>
+</main>
+
+
 <script src="config.js"></script>
-<script src="loader.js"></script>
-<script>window.__loadDashboard();</script>
+<script src="js/hub.js"></script>
+
 </body>
 </html>
+apps-fileview.texmex_20261130.08_p2
+Circles_Performance_Hub_2026-12-02 (1).html
+Displaying Circles_Performance_Hub_2026-12-02 (1).html.

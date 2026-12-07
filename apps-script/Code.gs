@@ -1,8 +1,8 @@
 /**
  * Circles WoW Dashboard: sheet -> dashboard sync.
  *
- * Pushes the two dashboard tabs to the Vercel app. No web-app deployment is
- * needed, so the "Anyone within Circles" restriction does not matter.
+ * Pushes the dashboard tabs (by tab id) to the Vercel app, gzipped. No web-app
+ * deployment is needed, so the "Anyone within Circles" restriction does not matter.
  *
  * SETUP (once)
  * 1. In the sheet: Extensions > Apps Script. Paste this file over Code.gs and save.
@@ -25,9 +25,11 @@
  * view the script still cannot see the secret.
  */
 
-// Tab names in this spreadsheet
-const TAB_MAIN = 'BOFU-Targets';
-const TAB_SG = 'Daily-SG-Growth';
+// The tabs the dashboard reads, by tab id: the number after "#gid=" in the address bar.
+// Must match TABS in public/config.js. TARGETS and SG are required; the others are sent when present.
+const SHEET_IDS = { TARGETS: 974806155, SG: 1973108592, COMBINED: 332432165, ACTIVATIONS: 217972368 };
+const SHEET_NAMES = { TARGETS: 'BOFU-Targets', SG: 'Daily-SG-Growth', COMBINED: 'Combined BOFU-TOFU', ACTIVATIONS: 'Monthly-Activations' };
+const REQUIRED_SHEETS = ['TARGETS', 'SG'];
 
 // Skip change-triggered syncs that come within this many seconds of the last one
 // (the 5-minute timer always catches up).
@@ -61,7 +63,7 @@ function syncNow() {
   const ui = SpreadsheetApp.getUi();
   try {
     const r = sync_(true);
-    ui.alert('Dashboard synced', 'Rows sent: ' + r.rows.main + ' (' + TAB_MAIN + '), ' + r.rows.sg + ' (' + TAB_SG + ').', ui.ButtonSet.OK);
+    ui.alert('Dashboard synced', 'Rows sent per tab id: ' + JSON.stringify((r && r.rows) || {}) + '.', ui.ButtonSet.OK);
   } catch (e) {
     ui.alert('Sync failed', String(e.message || e), ui.ButtonSet.OK);
   }
@@ -97,7 +99,14 @@ function sync_(force) {
   if (!lock.tryLock(30000)) return { skipped: true };
   try {
     const ss = SpreadsheetApp.getActive();
-    const payload = { tabs: { main: grid_(ss, TAB_MAIN), sg: grid_(ss, TAB_SG) } };
+    const sheets = {};
+    Object.keys(SHEET_IDS).forEach(k => {
+      const g = gridById_(ss, SHEET_IDS[k], SHEET_NAMES[k], REQUIRED_SHEETS.indexOf(k) >= 0);
+      if (g) sheets[SHEET_IDS[k]] = g;
+    });
+    // Gzipped (base64 inside JSON): the tabs are several MB as plain text
+    const zipped = Utilities.gzip(Utilities.newBlob(JSON.stringify({ sheets: sheets }), 'application/json'));
+    const payload = { gz: Utilities.base64Encode(zipped.getBytes()) };
 
     const res = UrlFetchApp.fetch(url, {
       method: 'post',
@@ -129,10 +138,25 @@ function sync_(force) {
   }
 }
 
-/** Tab values exactly as displayed (same as a CSV download). */
-function grid_(ss, name) {
-  const sh = ss.getSheetByName(name);
-  if (!sh) throw new Error('Tab not found: "' + name + '". Fix TAB_MAIN / TAB_SG at the top of the script.');
+/**
+ * Tab values exactly as displayed (same as a CSV download).
+ * Looked up by tab id first; if this spreadsheet has no tab with that id, by tab name.
+ */
+function gridById_(ss, id, name, required) {
+  const all = ss.getSheets();
+  let sh = all.filter(s => s.getSheetId() === id)[0];
+  if (!sh) {
+    const want = String(name).trim().toLowerCase();
+    sh = all.filter(s => s.getName().trim().toLowerCase() === want)[0];
+  }
+  if (!sh) {
+    if (required) {
+      throw new Error('Tab not found: "' + name + '" (tab id ' + id + '). Tabs in this spreadsheet: ' +
+        all.map(s => '"' + s.getName() + '" (' + s.getSheetId() + ')').join(', ') +
+        '. Update SHEET_IDS / SHEET_NAMES at the top of the script to match.');
+    }
+    return null;
+  }
   if (sh.getLastRow() === 0) return [];
   return sh.getDataRange().getDisplayValues();
 }
