@@ -1,5 +1,5 @@
 /* Week-on-week engine. Runs after js/loader.js has built D (BOFU-Targets + Daily-SG-Growth) and ISD (impression share from the Combined tab). */
-const LOGO_SRC = "../logo.png";
+const LOGO_SRC = window.__LOGO || "logo.png";
 
 /* =================== engine =================== */
 const $ = s => document.querySelector(s);
@@ -93,7 +93,7 @@ const modeTxt = () => ({prev:"Previous week",month:"Same week, last month",custo
 let MEM = JSON.parse(JSON.stringify((window.parent && window.parent.__NOTES) || window.__NOTES || {}));
 function notesAll(){ return JSON.parse(JSON.stringify(MEM)); }
 function notesSave(o){
-  const host = (() => { try { return window.parent !== window && window.parent.__saveNote ? window.parent : null; } catch(e){ return null; } })();
+  const host = window.__saveNote ? window : null;   /* the hub (same page) saves notes */
   const prev = MEM; MEM = o;
   if (!host) return;
   new Set([...Object.keys(prev), ...Object.keys(o)]).forEach(k => {

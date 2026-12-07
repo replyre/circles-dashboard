@@ -17,12 +17,11 @@
    - Monthly-Activations  one row per transaction: orders and gross activations (ACTIVATION_FLAG)
                        by month, category, source, growth channel and campaign (Activation view).
    ========================================================================= */
-let D, ISD, CAMPS;
-(function(){
-  const VIEW = window.VIEW || {mode:"weekly", scripts:[]};
-  const app = document.getElementById("app");
+/* Each view is loaded into its own container by hub.js. window.__runView builds that view's data and runs its
+   script in a private function scope, so the views never share variables (or the document). */
+window.__runView = async function(VIEW, app, scripts, expose, document){
+  let D, ISD, CAMPS;
   const msg = (h, err) => app.innerHTML = `<div style="max-width:760px;margin:80px auto;padding:28px 32px;background:#fff;border:1px solid #e6e9ef;border-radius:12px;font:14px/1.6 Satoshi,Inter,Segoe UI,sans-serif;color:${err?"#d0342c":"#3a4354"}">${h}</div>`;
-  let readyRes, readyRej; window.__ready = new Promise((a,b) => { readyRes = a; readyRej = b; });
   msg("Loading data from Google Sheets…");
 
   /* ---------- helpers ---------- */
@@ -391,9 +390,19 @@ let D, ISD, CAMPS;
   }
 
   /* ---------- start ---------- */
-  function loadScripts(list){ return list.reduce((p, src) => p.then(() => new Promise((res, rej) => { const el = document.createElement("script"); el.src = (window.__SCRIPTS && window.__SCRIPTS[src] != null) ? URL.createObjectURL(new Blob([window.__SCRIPTS[src]], {type:"text/javascript"})) : src;   /* exported file: scripts are built in */ el.onload = res; el.onerror = () => rej(new Error("Could not load "+src)); document.body.appendChild(el); })), Promise.resolve()); }
-  window.__loadDashboard = async function(){
-    try {
+  /* Runs the view's script in a private function scope (its top-level names stay inside it). `expose` lists the names
+     the hub may read afterwards, as live getters. The script's own window.__start (draw the page) runs straight after. */
+  function runScript(list){
+    /* a view's files share one scope, as their <script> tags did before (e.g. monthly.js extends tracker.js) */
+    const parts = list.map(name => { if (scripts[name] == null) throw new Error("Could not load " + name); return scripts[name]; });
+    const getters = (expose || []).map(n => `get ${n}(){ return ${n}; }`).join(",");
+    const fn = new Function("document", "D", "ISD", "CAMPS", parts.join("\n;\n") + "\n;return {" + getters + "};");
+    window.VIEW = VIEW;                         /* read by the script while it runs (synchronous, so views cannot mix) */
+    const api = fn(document, D, ISD, CAMPS);
+    if (typeof window.__start === "function"){ const start = window.__start; window.__start = null; start(); }
+    return api;
+  }
+  try {
       const T = CONFIG.TABS || {};
       if (VIEW.mode === "activation"){
         if (/PASTE/i.test(CONFIG.SHEET_URL) || !hasGid(T.ACTIVATIONS)) throw new Error("Open public/config.js and fill in TABS.ACTIVATIONS (the Monthly-Activations tab gid). TABS.COMBINED is needed for cost, CPO and CPGA.");
@@ -403,7 +412,7 @@ let D, ISD, CAMPS;
         let cb = null; if (cRows){ try { cb = readCombined(cRows); } catch(e){ console.warn("Combined tab skipped:", e.message); } }
         let tg = null; if (tRows){ try { tg = readTargets(tRows); } catch(e){ console.warn("BOFU-Targets skipped for cost:", e.message); } }
         ({D} = buildActivation(aRows, cb, tg));
-        await loadScripts(VIEW.scripts || []); if (window.__start) window.__start(); readyRes(true); return;
+        return runScript(VIEW.scripts || []);
       }
       if (/PASTE/i.test(CONFIG.SHEET_URL) || !hasGid(T.TARGETS) || !hasGid(T.SG)) throw new Error("Open public/config.js and fill in SHEET_URL and the TABS gids (TARGETS and SG are required, COMBINED is recommended).");
       const gaFromAct = VIEW.mode === "tracker" && String(CONFIG.TRACKER_GA_FROM || "activations").toLowerCase() !== "sg" && hasGid(T.ACTIVATIONS);
@@ -422,9 +431,6 @@ let D, ISD, CAMPS;
       const ta = mergeActuals(tg, cb);                                   /* targets: BOFU-Targets; actuals: Combined BOFU-TOFU */
       if (VIEW.mode === "tracker"){ ({D, CAMPS} = buildTracker(ta, sg, cb)); }
       else { ({D, ISD} = buildWeekly(ta, sg, cb)); }
-      await loadScripts(VIEW.scripts || []);
-      if (window.__start) window.__start();
-      readyRes(true);
-    } catch(e){ msg("<b>Could not load the dashboard</b><br>" + (e && e.message || e), true); console.error(e); readyRej(e); }
-  };
-})();
+      return runScript(VIEW.scripts || []);
+  } catch(e){ msg("<b>Could not load the dashboard</b><br>" + (e && e.message || e), true); console.error(e); throw e; }
+};

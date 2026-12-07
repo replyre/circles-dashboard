@@ -5,16 +5,16 @@
 window.__sheetCache = window.__sheetCache || {};   /* an exported file arrives with the sheet data already in here */
 const HOME = "overview";   /* page the hub opens on, e.g. "overview" or "activation" */
 const VIEWS = [
-  {id:"daily", src:"views/daily.html",   label:"Daily",   desc:"Day-level tracking against the monthly targets and pacing.", items:["Any date range, with or without a comparison","Month pacing and daily breakdown","Campaign category pages and commentary"],
+  {id:"daily", src:"views/daily.html", expose:["SECS","mFirst","mKey","LAST","compareFor","valR","tgtR","meta","MONF","pd"],   label:"Daily",   desc:"Day-level tracking against the monthly targets and pacing.", items:["Any date range, with or without a comparison","Month pacing and daily breakdown","Campaign category pages and commentary"],
    hide:".A .side .brand{display:none!important}.A .side{padding-top:14px}",
    icon:`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`},
-  {id:"weekly", src:"views/weekly.html",  label:"Weekly",  desc:"Week-on-week deep dive in the weekly sheet format.", items:["Any week vs previous, same week last month or any week","Target vs achieved by campaign category","Commentary saved per comparison"],
+  {id:"weekly", src:"views/weekly.html", expose:["weeks","lf","agg","sgAgg","M"],  label:"Weekly",  desc:"Week-on-week deep dive in the weekly sheet format.", items:["Any week vs previous, same week last month or any week","Target vs achieved by campaign category","Commentary saved per comparison"],
    hide:".A .side .brand{display:none!important}.A .side{padding-top:14px}",
    icon:`<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>`},
-  {id:"monthly", src:"views/monthly.html", label:"Monthly", desc:"Month-on-month view of the same tracker data.", items:["Whole months vs previous month or any month","Month pacing and monthly breakdown"],
+  {id:"monthly", src:"views/monthly.html", expose:["SECS","mFirst","mKey","LAST","compareFor","valR","tgtR","meta","MONF","pd"], label:"Monthly", desc:"Month-on-month view of the same tracker data.", items:["Whole months vs previous month or any month","Month pacing and monthly breakdown"],
    hide:".A .side .brand{display:none!important}.A .side{padding-top:14px}",
    icon:`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M7 13h3M14 13h3M7 17h3"/>`},
-  {id:"activation", src:"views/activation.html", label:"Activation", desc:"Orders, gross activations, CPO and CPGA.", items:["Orders and activations by month, CPGA and CPO trend","Growth channel, channel and category scorecards","Campaign-level CPO and CPGA"],
+  {id:"activation", src:"views/activation.html", expose:["M","total","pFull","ar","cpga","S","gcName"], label:"Activation", desc:"Orders, gross activations, CPO and CPGA.", items:["Orders and activations by month, CPGA and CPO trend","Growth channel, channel and category scorecards","Campaign-level CPO and CPGA"],
    hide:".A .side .brand{display:none!important}.A .side{padding-top:14px}.hlogo{display:none!important}",
    icon:`<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>`}
 ];
@@ -30,29 +30,68 @@ const chip = (d,dir) => { if (d==null||!isFinite(d)) return ""; const c = (!dir|
 const icon = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
 /* ---------- loading the views ---------- */
-const frames = {}, ready = {};
+/* Each view is drawn into its own shadow root inside the hub page, so its styles stay inside it.
+   Its markup, styles and script come from its page in views/ (or from the exported file). */
+const handles = {};
+const textOf = u => fetch(u, {cache:"no-store"}).then(r => { if (!r.ok) throw new Error(u + " (" + r.status + ")"); return r.text(); });
+async function viewAssets(v){
+  if (window.__EXPORT && window.__EXPORT.views[v.id]) return window.__EXPORT.views[v.id];
+  const base = v.src.replace(/[^/]*$/, "");
+  const doc = new DOMParser().parseFromString(await textOf(v.src), "text/html");
+  const css = [...doc.querySelectorAll("style")].map(s => s.textContent).join("\n");
+  const links = [...doc.querySelectorAll('link[rel="stylesheet"]')].map(l => l.getAttribute("href")).filter(h => /^https?:/.test(h));
+  let cfg = {};
+  for (const s of doc.querySelectorAll("script:not([src])")){ const m = s.textContent.match(/window\.VIEW\s*=\s*(\{[\s\S]*?\});/); if (m) cfg = new Function("return " + m[1])(); }
+  const scripts = {};
+  for (const name of cfg.scripts || []) scripts[name] = await textOf(base + name);
+  doc.body.querySelectorAll("script").forEach(s => s.remove());        /* read the config first; the markup is what is left */
+  const body = doc.body.innerHTML;                                    /* the page's own markup (filters, #app) */
+  return {css, links, cfg, scripts, body};
+}
+/* what a view's script sees as `document`: queries and listeners stay inside the view; everything else is the real document */
+function viewDoc(root, body){
+  const real = document;
+  const own = {
+    getElementById: id => root.getElementById(id),
+    querySelector: s => root.querySelector(s),
+    querySelectorAll: s => root.querySelectorAll(s),
+    addEventListener: (t, f, o) => root.addEventListener(t, f, o),
+    removeEventListener: (t, f, o) => root.removeEventListener(t, f, o),
+    body, head: body
+  };
+  return new Proxy({}, { get: (_, p) => p in own ? own[p] : (typeof real[p] === "function" ? real[p].bind(real) : real[p]) });
+}
 function load(id){
-  if (ready[id]) return ready[id];
+  if (handles[id]) return handles[id];
   const v = VIEWS.find(x => x.id===id);
   const pane = document.createElement("section"); pane.className = "pane"; pane.id = "p-"+id;
-  pane.innerHTML = `<div class="loading"><span class="spin"></span>Loading ${esc(v.label)} view…</div>`;
-  const f = document.createElement("iframe"); f.title = v.label+" view"; f.style.visibility = "hidden";
-  pane.appendChild(f); $("#stage").appendChild(pane); frames[id] = f;
-  ready[id] = new Promise(res => {
-    f.addEventListener("load", () => {
-      try { const st = f.contentDocument.createElement("style"); st.textContent = v.hide || ""; f.contentDocument.head.appendChild(st); } catch(e){}
-      f.style.visibility = ""; pane.querySelector(".loading")?.remove();
-      /* views that read the sheet expose __ready; wait for their data before anyone reads from them */
-      let w = null; try { w = f.contentWindow; } catch(e){}
-      /* a frame the browser refuses (or a cross-origin one) must not hang the hub */
-      let rd = null; try { rd = w && w.__ready; } catch(e){}
-      Promise.resolve(rd).then(() => res(f), () => res(f));
-    }, {once:true});
-    if (window.__EXPORT && window.__EXPORT.docs[id] != null) f.srcdoc = window.__EXPORT.docs[id]; else f.src = v.src;
-  });
-  return ready[id];
+  $("#stage").appendChild(pane);
+  const root = pane.attachShadow({mode:"open"});
+  root.innerHTML = `<div class="vbody booting" id="vbody"><div id="app"></div></div>`;
+  handles[id] = (async () => {
+    try {
+      const a = await viewAssets(v);
+      /* the view's page used body/html/:root for its own styles: point them at the wrapper inside the shadow root */
+      const css = a.css.replace(/(^|[\s,}])(:root|html)(?=[\s,{.:\[#>+~)]|$)/g, "$1:host")
+                       .replace(/(^|[\s,}])body(?=[\s,{.:\[#>+~)]|$)/g, "$1.vbody");
+      root.innerHTML = a.links.map(h => `<link rel="stylesheet" href="${esc(h)}">`).join("")
+        + `<style>${css}</style><style>${v.hide || ""}</style>`
+        + `<div class="vbody booting" id="vbody">${a.body}</div>`;
+      if (!root.getElementById("app")) root.getElementById("vbody").insertAdjacentHTML("afterbegin", `<div id="app"></div>`);
+      const api = await window.__runView(a.cfg, root.getElementById("app"), a.scripts, v.expose, viewDoc(root, root.getElementById("vbody")));
+      root.getElementById("vbody").classList.remove("booting");
+      return api;
+    } catch(e){
+      root.innerHTML = `<div style="max-width:760px;margin:80px auto;padding:28px 32px;background:#fff;border:1px solid #e6e9ef;border-radius:12px;font:14px/1.6 Satoshi,Inter,Segoe UI,sans-serif;color:#d0342c">Could not load the ${esc(v.label)} view: ${esc(e.message)}</div>`;
+      throw e;
+    }
+  })();
+  return handles[id];
 }
-function evalIn(id, expr){ return load(id).then(f => { try { return JSON.parse(f.contentWindow.eval(expr)); } catch(e){ console.warn(id, e); return null; } }); }
+/* evaluate an expression against a view's exposed values (live getters), e.g. "SECS[0]" */
+function evalIn(id, expr){
+  return load(id).then(api => { try { return JSON.parse(new Function("__A", "with (__A) { return (" + expr + "); }")(api)); } catch(e){ console.warn(id, e); return null; } }, e => { console.warn(id, e); return null; });
+}
 
 /* ---------- navigation ---------- */
 function navHtml(cur){
@@ -136,27 +175,16 @@ async function exportHtml(){
     const logo = await fetch("logo.png").then(r => r.blob()).then(bl => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(bl); }));
     const [hub, config, loader, hubJs] = await Promise.all([get("index.html"), get("config.js"), get("js/loader.js"), get("js/hub.js")]);
     const safe = s => s.replace(/<\/script/gi, "<\\/script").replace(/<!\-\-/g, "<\\!--");   /* keep embedded code from closing its <script> */
-    const docs = {};
-    for (const v of VIEWS){
-      const base = v.src.replace(/[^/]*$/, "");
-      let h = await get(v.src);
-      const names = ((h.match(/scripts:\s*\[([^\]]*)\]/) || [])[1] || "").match(/"[^"]+"/g) || [];
-      const S = {}; for (const n of names.map(x => x.slice(1,-1))) S[n] = await get(base + n);
-      const css = {}; for (const m of h.matchAll(/<link rel="stylesheet" href="([^":]+\.css)">/g)) css[m[1]] = await get(base + m[1]);
-      h = h.replace(/<link rel="icon"[^>]*>\s*/, "")
-           .replace(/<link rel="stylesheet" href="([^":]+\.css)">/g, (m,f) => "<style>" + css[f] + "</style>")
-           .replace('<script src="../config.js"><\/script>', () => "<script>window.__LOGO=" + JSON.stringify(logo) + ";" + safe(config) + "<\/script>")
-           .replace('<script src="../js/loader.js"><\/script>', () => "<script>window.__LOGO=" + JSON.stringify(logo) + ";window.__SCRIPTS=" + safe(JSON.stringify(S)) + ";<\/script><script>" + safe(loader) + "<\/script>")
-           .split('src="../logo.png"').join('src="' + logo + '"');
-      docs[v.id] = h;
-    }
+    const views = {};                                                     /* each view: its styles, links, config and script files */
+    for (const v of VIEWS) views[v.id] = await viewAssets(v);
     const when = new Date();
-    const head = "<script>window.__EXPORT=" + safe(JSON.stringify({when: when.toISOString(), docs})) + ";"
+    const head = "<script>window.__LOGO=" + JSON.stringify(logo) + ";window.__EXPORT=" + safe(JSON.stringify({when: when.toISOString(), views})) + ";"
       + "window.__NOTES=" + safe(JSON.stringify(window.__NOTES || {})) + ";"
       + "window.__sheetCache=Object.fromEntries(Object.entries(" + safe(JSON.stringify(sheets)) + ").map(function(e){return [e[0],Promise.resolve(e[1])];}));<\/script>\n";
     let out = hub.replace(/<link rel="icon"[^>]*>/, () => '<link rel="icon" href="' + logo + '">').split('src="data:image/png; charset=utf-8;base64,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"').join('src="' + logo + '"');
-    out = out.replace('<script src="js/hub.js"></script>', () => "<script>" + safe(hubJs) + "<\/script>")   /* hub code inline */
-             .replace('<script src="config.js"></script>', () => "")
+    out = out.replace('<script src="js/loader.js"></script>', () => "<script>" + safe(loader) + "<\/script>")
+             .replace('<script src="js/hub.js"></script>', () => "<script>" + safe(hubJs) + "<\/script>")   /* hub code inline */
+             .replace('<script src="config.js"></script>', () => "<script>" + safe(config) + "<\/script>")
              .split('src="logo.png"').join('src="' + logo + '"')
              .replace("</head>", () => head + "</head>");
     const a = document.createElement("a"), pad = n => String(n).padStart(2,"0");

@@ -1,6 +1,6 @@
 /* Daily / Monthly tracker engine. Runs after js/loader.js has built D (sections) and CAMPS from the sheet. */
 
-const LOGO_SRC = window.__LOGO || "../logo.png";   /* the exported single file carries the logo itself */
+const LOGO_SRC = window.__LOGO || "logo.png";   /* the exported single file carries the logo itself */
 const VIEWCFG = window.VIEW || {};
 const STORE = VIEWCFG.store || "daily";
 const $ = s => document.querySelector(s);
@@ -118,7 +118,7 @@ const sec = () => SECS.find(s => s.key===S.view) || SECS[0];
 let MEM = JSON.parse(JSON.stringify((window.parent && window.parent.__NOTES) || window.__NOTES || {}));
 function notesAll(){ return JSON.parse(JSON.stringify(MEM)); }
 function notesSave(o){
-  const host = (() => { try { return window.parent !== window && window.parent.__saveNote ? window.parent : null; } catch(e){ return null; } })();
+  const host = window.__saveNote ? window : null;   /* the hub (same page) saves notes */
   const prev = MEM; MEM = o;
   if (!host) return;
   new Set([...Object.keys(prev), ...Object.keys(o)]).forEach(k => {
