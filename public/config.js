@@ -31,7 +31,7 @@ window.CONFIG = {
   /* Daily and Monthly trackers, "Activations" (and CPGA = cost ÷ activations):
      "activations" = SUM of ACTIVATION_FLAG per day from the Monthly-Activations tab (default);
      "sg" = the Daily GAs column of Daily-SG-Growth. SG Growth Orders always come from Daily-SG-Growth. */
-  TRACKER_GA_FROM: "activations",
+  TRACKER_GA_FROM: "sg",
 
   /* Activation view cost (for CPO and CPGA): taken from Combined BOFU-TOFU. For any month where Combined has no cost,
      use the Cost column of BOFU-Targets instead (true), or leave that month without cost (false). */
