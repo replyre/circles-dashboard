@@ -90,6 +90,7 @@ button{font:inherit;cursor:pointer}
 @keyframes sh{to{background-position:-200% 0}}
 .fade{animation:fu .45s var(--ease) both}
 @keyframes fu{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media print{.bar,.xbtn{display:none!important}html,body{overflow:visible!important;height:auto!important}.stage{height:auto!important}.pane{position:static!important;overflow:visible!important}}
 @media (max-width:1300px){.views{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>

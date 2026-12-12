@@ -371,7 +371,7 @@ function render(keep){
   const zk = s.key==="summary" ? "pg-s" : "pg-c";
   const [kb, kc] = kpiBlocks(s);
   const body = `
-    <div class="phead"><h2>${LABEL[s.name]||s.name}</h2><span class="chip pri">${S.cmpOn ? CL+" vs "+PL : CL}</span>${s.key==="summary"?`<span style="margin-left:auto">${kpiPicker(s)}</span>`:""}</div>
+    <div class="phead"><h2>${LABEL[s.name]||s.name}</h2><span class="chip pri">${S.cmpOn ? CL+" vs "+PL : CL}</span>${s.key==="summary"?`<span>${kpiPicker(s)}</span>`:""}<span class="exp" style="margin-left:auto;display:inline-flex;gap:8px;align-items:center"><span style="color:var(--mut);font-size:12px">Export as</span><button class="btn" data-act="xpdf">PDF</button><button class="btn" data-act="xxlsx">Excel</button><button class="btn" data-act="xcsv">CSV</button></span></div>
     <div class="stack" data-dz="${zk}">
       ${kb}${kc}
       ${paceCard(s)}
@@ -380,7 +380,7 @@ function render(keep){
       <div class="card w" data-w="notes">${grip()}<div class="card-h"><h3>Commentary</h3><span class="sub">Saved for ${S.cmpOn ? CL+" vs "+PL : CL}</span></div><div class="pad">${notesBox(s.key,"row")}</div></div>
     </div>`;
   const edit = S.edit ? `<span class="edit-hint">Drag cards to rearrange</span><button class="btn" data-act="reset">Reset</button><button class="btn pri" data-act="lock">Lock layout</button>`
-    : `<button class="btn" data-act="edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:6px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0"/></svg>Customise layout</button><button class="btn" data-act="pdf"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:6px"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg>Save as PDF</button>`;
+    : `<button class="btn" data-act="edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:6px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0"/></svg>Customise layout</button>`;
   $("#app").innerHTML = `<div class="A ${S.edit?"editing":""}">
     <aside class="side"><div class="brand"><div class="logo"><img src="${LOGO_SRC}" alt="Circles.Life"></div></div>${nav}</aside>
     <main class="main"><div class="top" id="topA"><div><h1>${VIEWCFG.title || "Daily Performance Tracker"}</h1><div class="crumb">Circles.Life · BOFU · Data through ${fdy(LAST)}</div></div><div class="r">${edit}${datePop()}</div></div>
@@ -412,7 +412,12 @@ document.addEventListener("click", e => {
     case "edit": S.edit = true; render(true); return;
     case "lock": captureOrder(); S.edit = false; render(true); return;
     case "reset": orderSave({}); S.edit = false; render(true); return;
-    case "pdf": window.print(); return;
+    case "xpdf": case "xxlsx": case "xcsv": {
+      /* the section on screen: its heading and its tables */
+      const sec = $("#app .content"), kind = {xpdf: "pdf", xxlsx: "xlsx", xcsv: "csv"}[a.act];
+      if (sec && window.__exportSection) window.__exportSection(sec, kind, $("#app .phead h2")?.textContent || "section");
+      return;
+    }
     case "kpop": S.kpop = !S.kpop; S.kdraft = S.kpop ? kpiSel().slice() : null; refreshKp(); return;
     case "kcancel": S.kpop = false; S.kdraft = null; refreshKp(); return;
     case "kdef": S.kdraft = KDEF.slice(); refreshKp(); return;

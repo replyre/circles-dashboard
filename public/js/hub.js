@@ -75,7 +75,7 @@ function load(id){
       const css = a.css.replace(/(^|[\s,}])(:root|html)(?=[\s,{.:\[#>+~)]|$)/g, "$1:host")
                        .replace(/(^|[\s,}])body(?=[\s,{.:\[#>+~)]|$)/g, "$1.vbody");
       root.innerHTML = a.links.map(h => `<link rel="stylesheet" href="${esc(h)}">`).join("")
-        + `<style>${css}</style><style>${v.hide || ""}</style>`
+        + `<style>${css}</style><style>${v.hide || ""}${PRINT_CSS}</style>`
         + `<div class="vbody booting" id="vbody">${a.body}</div>`;
       if (!root.getElementById("app")) root.getElementById("vbody").insertAdjacentHTML("afterbegin", `<div id="app"></div>`);
       const api = await window.__runView(a.cfg, root.getElementById("app"), a.scripts, v.expose, viewDoc(root, root.getElementById("vbody")));
@@ -197,8 +197,9 @@ async function exportHtml(){
 }
 if (window.__EXPORT) $("#xbtn").remove(); else $("#xbtn").onclick = exportHtml;
 
-/* ---------- Excel: every table on the open view, one sheet per table ----------
-   Reads the table cells as the page holds them (the rows are in the page even when a box scrolls them out of view). */
+/* ---------- export: PDF, Excel or CSV for one section (or the whole open view) ----------
+   Tables are read as the page holds them, so rows inside scrolling boxes are included. */
+const PRINT_CSS = "@media print{.top .r{display:none!important}.A .side{display:none!important}.A{display:block!important;min-height:0!important}}";
 function excelCell(td){
   const t = td.textContent.replace(/\s+/g, " ").trim();
   if (t === "" || t === "–" || t === "-") return "";
@@ -207,35 +208,52 @@ function excelCell(td){
   const n = (m[1] === "-" ? -1 : 1) * Number(m[2].replace(/,/g, ""));
   return m[3] ? {pct: n} : n;
 }
+function sectionTables(el){
+  const out = [];
+  el.querySelectorAll("table").forEach((t, i) => {
+    if (!t.getClientRects().length) return;                        /* hidden tables are skipped */
+    const rows = [...t.rows].map(tr => [...tr.cells].map(excelCell)).filter(r => r.some(v => v !== ""));
+    const text = [...t.rows].map(tr => [...tr.cells].map(td => td.textContent.replace(/\s+/g, " ").trim())).filter(r => r.some(v => v !== ""));
+    if (!rows.length) return;
+    let h = null;                                                   /* the nearest heading above the table */
+    for (let node = t.parentElement, up = 0; node && !h && up < 6; node = node.parentElement, up++){
+      const hs = [...node.querySelectorAll("h1, h2, h3, h4")].filter(x => x.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (hs.length) h = hs[hs.length - 1];
+    }
+    out.push({name: h && h.textContent.trim() ? h.textContent.trim() : "Table " + (i + 1), rows, text});
+  });
+  return out;
+}
+function saveBlob(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+const csvEsc = s => /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+/* kind: "pdf" | "xlsx" | "csv". el: the section (or the whole view) to export. */
+window.__exportSection = function(el, kind, title){
+  const tables = sectionTables(el);
+  const slug = String(title || "section").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "section";
+  const when = new Date(), pad = n => String(n).padStart(2, "0");
+  const stamp = `${when.getFullYear()}-${pad(when.getMonth()+1)}-${pad(when.getDate())}`;
+  if (kind === "pdf"){ window.print(); return; }
+  if (!tables.length){ alert("This section has no tables to export."); return; }
+  if (kind === "xlsx"){
+    saveBlob(window.makeXlsx(tables.map(t => ({name: t.name, rows: t.rows}))), `Circles_${slug}_${stamp}.xlsx`);
+    return;
+  }
+  const lines = [];
+  tables.forEach((t, i) => { if (i) lines.push(""); lines.push(csvEsc(t.name)); t.text.forEach(r => lines.push(r.map(csvEsc).join(","))); });
+  saveBlob(new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"}), `Circles_${slug}_${stamp}.csv`);
+};
+/* top bar: the whole open view as one Excel file */
 async function exportExcel(){
-  const b = $("#xlbtn"), lbl = b.innerHTML;
   const pane = document.querySelector(".pane.on");
   const root = pane && pane.shadowRoot;
   if (!root){ alert("Open a view (Daily, Weekly, Monthly or Activation) to export its tables."); return; }
-  b.disabled = true; b.textContent = "Preparing…";
-  try {
-    const sheets = [];
-    root.querySelectorAll("table").forEach((t, i) => {
-      if (!t.getClientRects().length) return;                       /* hidden tables are skipped */
-      const rows = [...t.rows].map(tr => [...tr.cells].map(excelCell)).filter(r => r.some(v => v !== ""));
-      if (!rows.length) return;
-      let h = null;                                                  /* the nearest heading above the table */
-      for (let el = t.parentElement, up = 0; el && !h && up < 6; el = el.parentElement, up++){
-        const hs = [...el.querySelectorAll("h1, h2, h3, h4")].filter(x => x.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
-        if (hs.length) h = hs[hs.length - 1];
-      }
-      sheets.push({name: h && h.textContent.trim() ? h.textContent.trim() : "Table " + (i + 1), rows});
-    });
-    if (!sheets.length){ alert("No tables are showing in this view."); return; }
-    const navOn = $("#nav .on");
-    const view = (navOn ? navOn.textContent.trim() : "view").replace(/[^A-Za-z0-9]+/g, "_");
-    const when = new Date(), pad = n => String(n).padStart(2, "0");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(window.makeXlsx(sheets));
-    a.download = `Circles_${view}_${when.getFullYear()}-${pad(when.getMonth()+1)}-${pad(when.getDate())}.xlsx`;
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  } catch(e){ alert("Excel export failed: " + e.message); console.error(e); }
-  b.disabled = false; b.innerHTML = lbl;
+  const navOn = $("#nav .on");
+  window.__exportSection(root, "xlsx", navOn ? navOn.textContent.trim() : "view");
 }
 $("#xlbtn").onclick = exportExcel;
 
