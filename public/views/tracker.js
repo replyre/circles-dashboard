@@ -371,7 +371,7 @@ function render(keep){
   const zk = s.key==="summary" ? "pg-s" : "pg-c";
   const [kb, kc] = kpiBlocks(s);
   const body = `
-    <div class="phead"><h2>${LABEL[s.name]||s.name}</h2><span class="chip pri">${S.cmpOn ? CL+" vs "+PL : CL}</span>${s.key==="summary"?`<span>${kpiPicker(s)}</span>`:""}<span class="exp" style="margin-left:auto;display:inline-flex;gap:8px;align-items:center"><span style="color:var(--mut);font-size:12px">Export as</span><button class="btn" data-act="xpdf">PDF</button><button class="btn" data-act="xxlsx">Excel</button><button class="btn" data-act="xcsv">CSV</button></span></div>
+    <div class="phead"><h2>${LABEL[s.name]||s.name}</h2><span class="chip pri">${S.cmpOn ? CL+" vs "+PL : CL}</span>${s.key==="summary"?`<span>${kpiPicker(s)}</span>`:""}<span class="exp" style="margin-left:auto;display:inline-flex;gap:8px;align-items:center"><span style="color:var(--mut);font-size:12px">Export as</span><button class="btn" data-act="xpdf">PDF</button><button class="btn" data-act="xxlsx">Excel</button><button class="btn" data-act="xcsv">CSV</button><button class="btn" data-act="xhtml">HTML</button></span></div>
     <div class="stack" data-dz="${zk}">
       ${kb}${kc}
       ${paceCard(s)}
@@ -412,10 +412,10 @@ document.addEventListener("click", e => {
     case "edit": S.edit = true; render(true); return;
     case "lock": captureOrder(); S.edit = false; render(true); return;
     case "reset": orderSave({}); S.edit = false; render(true); return;
-    case "xpdf": case "xxlsx": case "xcsv": {
-      /* the section on screen: its heading and its tables */
-      const sec = $("#app .content"), kind = {xpdf: "pdf", xxlsx: "xlsx", xcsv: "csv"}[a.act];
-      if (sec && window.__exportSection) window.__exportSection(sec, kind, $("#app .phead h2")?.textContent || "section");
+    case "xpdf": case "xxlsx": case "xcsv": case "xhtml": {
+      /* the section on screen: its title, heading and tables */
+      const main = $("#app .main"), kind = {xpdf: "pdf", xxlsx: "xlsx", xcsv: "csv", xhtml: "html"}[a.act];
+      if (main && window.__exportSection) window.__exportSection(main, kind, $("#app .phead h2")?.textContent || "section");
       return;
     }
     case "kpop": S.kpop = !S.kpop; S.kdraft = S.kpop ? kpiSel().slice() : null; refreshKp(); return;

@@ -195,7 +195,6 @@ async function exportHtml(){
   } catch(e){ alert("Export failed: " + e.message); console.error(e); }
   b.disabled = false; b.innerHTML = lbl;
 }
-if (window.__EXPORT) $("#xbtn").remove(); else $("#xbtn").onclick = exportHtml;
 
 /* ---------- export: PDF, Excel or CSV for one section (or the whole open view) ----------
    Tables are read as the page holds them, so rows inside scrolling boxes are included. */
@@ -232,12 +231,20 @@ function saveBlob(blob, name){
 }
 const csvEsc = s => /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 /* kind: "pdf" | "xlsx" | "csv". el: the section (or the whole view) to export. */
+/* a standalone HTML page of one section: its markup and the view's own styles (static: charts and buttons are not live) */
+function sectionHtml(el, title){
+  const root = el.getRootNode();
+  const css = [...root.querySelectorAll("style")].map(s => s.textContent).join("\n").replace(/:host\b/g, ".vbody");
+  const links = [...root.querySelectorAll("link[rel=stylesheet]")].map(l => l.outerHTML).join("");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>${links}<style>${css}</style><style>.vbody .A{display:block!important;min-height:0!important}.vbody .top .r,.vbody .exp{display:none!important}</style></head><body><div class="vbody"><div class="A">${el.outerHTML}</div></div></body></html>`;
+}
 window.__exportSection = function(el, kind, title){
-  const tables = sectionTables(el);
   const slug = String(title || "section").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "section";
   const when = new Date(), pad = n => String(n).padStart(2, "0");
   const stamp = `${when.getFullYear()}-${pad(when.getMonth()+1)}-${pad(when.getDate())}`;
   if (kind === "pdf"){ window.print(); return; }
+  if (kind === "html"){ saveBlob(new Blob([sectionHtml(el, title)], {type: "text/html;charset=utf-8"}), `Circles_${slug}_${stamp}.html`); return; }
+  const tables = sectionTables(el);
   if (!tables.length){ alert("This section has no tables to export."); return; }
   if (kind === "xlsx"){
     saveBlob(window.makeXlsx(tables.map(t => ({name: t.name, rows: t.rows}))), `Circles_${slug}_${stamp}.xlsx`);
@@ -247,15 +254,6 @@ window.__exportSection = function(el, kind, title){
   tables.forEach((t, i) => { if (i) lines.push(""); lines.push(csvEsc(t.name)); t.text.forEach(r => lines.push(r.map(csvEsc).join(","))); });
   saveBlob(new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"}), `Circles_${slug}_${stamp}.csv`);
 };
-/* top bar: the whole open view as one Excel file */
-async function exportExcel(){
-  const pane = document.querySelector(".pane.on");
-  const root = pane && pane.shadowRoot;
-  if (!root){ alert("Open a view (Daily, Weekly, Monthly or Activation) to export its tables."); return; }
-  const navOn = $("#nav .on");
-  window.__exportSection(root, "xlsx", navOn ? navOn.textContent.trim() : "view");
-}
-$("#xlbtn").onclick = exportExcel;
 
 /* ---------- start: sign-in, the sheet snapshot and the shared notes, then the hub ---------- */
 const TABS_NEEDED = ["TARGETS", "SG"];
