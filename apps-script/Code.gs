@@ -32,7 +32,7 @@ const SHEET_NAMES = { TARGETS: 'BOFU-Targets', SG: 'Daily-SG-Growth', COMBINED: 
 const REQUIRED_SHEETS = ['TARGETS', 'SG'];
 
 // Skip change-triggered syncs that come within this many seconds of the last one
-// (the 5-minute timer always catches up).
+// (the daily 11 am and 2 pm timer runs always catch up).
 const MIN_SECONDS_BETWEEN_SYNCS = 20;
 
 function onOpen() {
@@ -52,7 +52,9 @@ function setup() {
   const ss = SpreadsheetApp.getActive();
   ScriptApp.newTrigger('syncFromTrigger').forSpreadsheet(ss).onChange().create();
   ScriptApp.newTrigger('syncFromTrigger').forSpreadsheet(ss).onEdit().create();
-  ScriptApp.newTrigger('syncFromTrigger').timeBased().everyMinutes(5).create();
+  // Daily timer runs: Apps Script starts these within the hour, so 2:30 pm runs between 2 and 3 pm
+  ScriptApp.newTrigger('syncFromTrigger').timeBased().everyDays(1).atHour(11).create();
+  ScriptApp.newTrigger('syncFromTrigger').timeBased().everyDays(1).atHour(14).create();
   const r = sync_(true);
   Logger.log('Setup done. First sync: ' + JSON.stringify(r));
   Logger.log('Notes log: ' + notesBook_().getUrl());
